@@ -30,7 +30,7 @@ Synthesized, placed, and routed in **Xilinx Vivado v2022.1** targeting the **Zyn
 | **Streaming Pipeline Depth** | **8 cycles** end-to-end (`3` front-end + `5` compute, for `3×3`) |
 | **Post-Route Timing (100 MHz Target)** | **WNS: +1.411 ns** · **WHS: +0.132 ns** · **Fmax: ~116.4 MHz** |
 | **Post-Route Resources (`xc7z020`)** | **82 LUTs** (0.15%) · **243 FFs** (0.23%) · **1 BRAM Tile** (`2× RAMB18E1`) · **60 DSP48E1s** |
-| **Functional Verification** | **100.0000% bit-exact** (`0` differing pixels on `512×512` Lena Sobel) |
+| **Functional Verification** | **100% bit-exact** (`0` differing pixels on `512×512` Lena Sobel) |
 
 ### Key Design Features
 
