@@ -30,7 +30,7 @@ Synthesized, placed, and routed in **Xilinx Vivado v2022.1** targeting the **Zyn
 | **Streaming Pipeline Depth** | **8 cycles** end-to-end (`3` front-end + `5` compute, for `3×3`) |
 | **Post-Route Timing (100 MHz Target)** | **WNS: +1.411 ns** · **WHS: +0.132 ns** · **Fmax: ~116.4 MHz** |
 | **Post-Route Resources (`xc7z020`)** | **82 LUTs** (0.15%) · **243 FFs** (0.23%) · **1 BRAM Tile** (`2× RAMB18E1`) · **60 DSP48E1s** |
-| **Functional Verification** | **100% bit-exact** (`0` differing pixels on `512×512` Lena Sobel) |
+| **Functional Verification** | **Bit-exact** `512×512` Lena Sobel match against Python reference (`0` mismatched pixels) |
 
 ### Key Design Features
 
@@ -114,9 +114,7 @@ For the default `3×3` kernel (`NKY = 3`), each pixel traverses **8 registered p
 | **7** | Compute | `processing_element` | Adder Tree Level 1: pairwise sums (`4` pairs + `1` carry) + `valid_stage1` | 4× DSP48E1 adders |
 | **8** | Compute | `processing_element` | Adder Tree Level 2: final 5-way sum → `result` + `valid_out` | 2× DSP48E1 cascade |
 
-- **Frame Warmup**: Before the first complete `NKX × NKY` window exists, the front-end buffers:
-  $$\text{WARMUP\_CYCLES} = (N_{ky} - 1) \times W + (N_{kx} - 1)$$
-  For a `3×3` kernel on a `512×512` image, warmup is $2 \times 512 + 2 = 1026$ pixels, yielding $262{,}144 - 1{,}026 = 261{,}118$ outputs per frame.
+- **Frame Warmup**: Before the first complete `NKX × NKY` window is formed, the front-end buffers `(NKY - 1) × IMAGE_WIDTH + (NKX - 1)` pixels. For a `3×3` kernel on a `512×512` image, warmup is `1,026` pixels (`2 × 512 + 2`), yielding `261,118` outputs per frame.
 - **Stalls & End-of-Frame Flush**: When `pixel_valid_in` drops, `pipe_en` holds the BRAM read enables, alignment registers, and shift registers intact while `conv_reg_array.valid_out` deasserts so no duplicate windows enter the compute engine. After pixel `W × H` arrives, `flush_counter` pulses `pipe_en` for `NKY - 1` cycles to drain the last columns through `line_buffer_unit`.
 
 <details>
@@ -195,9 +193,9 @@ Synthesized, placed, and routed in **Xilinx Vivado v2022.1** targeting the **Zyn
 
 ### Sobel Edge Detection (`512×512` Lena — Behavioral Simulation)
 
-Filter 0 computes Sobel $G_x$ (vertical edges) and Filter 1 computes Sobel $G_y$ (horizontal edges) concurrently in a single pass. All three Vivado-simulated BMP outputs match [`sim/scripts/sobel_reference.py`](./sim/scripts/sobel_reference.py) with **100.0000% accuracy (0 differing pixels out of 262,144)**.
+Filter 0 computes Sobel `Gx` (vertical edges) and Filter 1 computes Sobel `Gy` (horizontal edges) concurrently in a single pass. All three Vivado-simulated BMP outputs match [`sim/scripts/sobel_reference.py`](./sim/scripts/sobel_reference.py) **bit-for-bit** (`0` mismatched pixels across all `262,144` pixels).
 
-| Input (`lena_gray.bmp`) | Vertical Edges (`|Gx|`) | Horizontal Edges (`|Gy|`) | Combined (`|Gx| + |Gy|`) |
+| Input (`lena_gray.bmp`) | Vertical Edges (`Gx`) | Horizontal Edges (`Gy`) | Combined Edges |
 | :---: | :---: | :---: | :---: |
 | ![Input](./sim/input/lena_gray.bmp) | ![Vertical](./sim/output/output_vertical.bmp) | ![Horizontal](./sim/output/output_horizontal.bmp) | ![Combined](./sim/output/output_combined.bmp) |
 
@@ -207,7 +205,7 @@ Filter 0 computes Sobel $G_x$ (vertical edges) and Filter 1 computes Sobel $G_y$
 | :--- | :--- | :--- |
 | [`tb/tb_mac_unit.sv`](./tb/tb_mac_unit.sv) | `mac_unit` | Directed corner cases + 2,000 random `(pixel, weight, acc)` vectors with random `valid_in` bubbles checked via an SV reference queue (verifies exact 3-cycle latency). |
 | [`tb/tb_line_buffer.sv`](./tb/tb_line_buffer.sv) | `line_buffer_unit` | Multi-row circular wrap-around and `valid_out` assertion with random `valid_in` stalls against a reference pixel history. |
-| [`tb/tb_conv_layer_top.sv`](./tb/tb_conv_layer_top.sv) | `conv_layer_top` | Self-checking system suite against an internal golden convolution model: (1) all-ones kernel, (2) 4 concurrent filters (Sobel $G_x$, Sobel $G_y$, Laplacian, Identity), and (3) random signed kernels with random streaming stalls. |
+| [`tb/tb_conv_layer_top.sv`](./tb/tb_conv_layer_top.sv) | `conv_layer_top` | Self-checking system suite against an internal golden convolution model: (1) all-ones kernel, (2) 4 concurrent filters (Sobel `Gx`, Sobel `Gy`, Laplacian, Identity), and (3) random signed kernels with random streaming stalls. |
 | [`tb/tb_image_processing.sv`](./tb/tb_image_processing.sv) | `conv_layer_top` | Full-frame `512×512` 8-bit grayscale BMP Sobel edge detection via SystemVerilog File I/O, generating centered output BMPs. |
 | [`sim/scripts/sobel_reference.py`](./sim/scripts/sobel_reference.py) | Reference | Standalone Python golden model performing pixel-by-pixel verification of the simulated BMP outputs. |
 
